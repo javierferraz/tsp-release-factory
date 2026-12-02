@@ -155,13 +155,16 @@ def subir_version(d, stack, nueva):
             _sub_una(lock, rf'^(\s*"name":\s*"{re.escape(nombre)}",\r?\n\s*"version":\s*")[^"]*"',
                      rf'\g<1>{nueva}"', cuantas=2)
             tocados.append('package-lock.json')
+        # S-1452: igual que el lock de npm, la versión del crate se queda atrás si nadie la sube a mano
+        # (Neat Bluejay con Cargo en 0.1.0 y la app en 1.6.0): se busca la de [package], sea cual sea.
         cargo = d / 'src-tauri/Cargo.toml'
         crate = re.search(r'^name\s*=\s*"([^"]+)"', cargo.read_text(encoding='utf-8'), re.M).group(1)
-        _sub_una(cargo, rf'^(version\s*=\s*"){v}"', rf'\g<1>{nueva}"')
+        _sub_una(cargo, r'^(\[package\][^\r\n]*(?:\r?\n(?!\[)[^\r\n]*)*?\r?\nversion\s*=\s*")[^"]*"',
+                 rf'\g<1>{nueva}"')
         tocados.append('src-tauri/Cargo.toml')
         clock = d / 'src-tauri/Cargo.lock'
         if clock.is_file():
-            _sub_una(clock, rf'^(name = "{re.escape(crate)}"\r?\nversion = "){v}"', rf'\g<1>{nueva}"')
+            _sub_una(clock, rf'^(name = "{re.escape(crate)}"\r?\nversion = ")[^"]*"', rf'\g<1>{nueva}"')
             tocados.append('src-tauri/Cargo.lock')
     else:
         vf = next(f for f in ('utils/version.py', 'version.py', 'main.py')
@@ -214,10 +217,17 @@ def sellar_changelog(d, version, fecha, extra=()):
     Con `extra` (S-1307), antes de sellar añade a Unreleased las líneas que faltaban."""
     cl = d / 'CHANGELOG.md'
     texto = cl.read_bytes().decode('utf-8')
-    if re.search(rf'^## \[{re.escape(version)}\]', texto, re.M):
-        return False
     nl = '\r\n' if '\r\n' in texto else '\n'
     m = re.search(r'^## \[Unreleased\][^\r\n]*', texto, re.M)
+    if re.search(rf'^## \[{re.escape(version)}\]', texto, re.M):
+        # S-1452: ya sellada a mano y sin publicar (Clear Parrot 1.4.0). Vale tal cual si no llega
+        # nada nuevo; si llega, el tag dejaría fuera esas líneas: otra versión.
+        sig = m and re.compile(r'^## ', re.M).search(texto, m.end())
+        cuerpo = texto[m.end():sig.start() if sig else len(texto)] if m else ''
+        if extra or re.search(r'^\s*[-*] ', cuerpo, re.M):
+            raise Fallo(f'la [{version}] ya está sellada en el CHANGELOG y hay cambios nuevos sin sellar: '
+                        'la tanda tiene que proponer otra versión')
+        return False
     if not m:
         raise Fallo('CHANGELOG.md no tiene sección «## [Unreleased]»')
     if extra:

@@ -124,6 +124,38 @@ def test_sellar_tauri_lock_sin_su_nombre_sigue_fallando(tmp_path):
         tanda.subir_version(tmp_path, 'tauri', '1.1.0')
 
 
+def test_sellar_tauri_con_cargo_desfasado(tmp_path):
+    """S-1452: la tanda del 02-12 dejó fuera Neat Bluejay con «Cargo.toml: esperaba 1 versión(es) que
+    cambiar y hay 0» (crate en 0.1.0, app en 1.6.0). Se cambia la de [package], no las de las dependencias."""
+    escribir(tmp_path, 'src-tauri/tauri.conf.json', '{\n  "version": "1.6.0"\n}\n')
+    escribir(tmp_path, 'package.json', '{\n  "name": "neat-bluejay",\n  "version": "1.6.0"\n}\n')
+    escribir(tmp_path, 'src-tauri/Cargo.toml', '[package]\r\nname = "neat-bluejay"\r\nauthors = ["you"]\r\n'
+             'version = "0.1.0"\r\n\r\n[dependencies.x]\r\nversion = "0.1.0"\r\n')
+    escribir(tmp_path, 'src-tauri/Cargo.lock', '[[package]]\nname = "neat-bluejay"\nversion = "0.1.0"\n\n'
+             '[[package]]\nname = "x"\nversion = "0.1.0"\n')
+    assert 'src-tauri/Cargo.lock' in tanda.subir_version(tmp_path, 'tauri', '1.7.0')
+    assert (tmp_path / 'src-tauri/Cargo.toml').read_bytes().decode() == (
+        '[package]\r\nname = "neat-bluejay"\r\nauthors = ["you"]\r\nversion = "1.7.0"\r\n\r\n'
+        '[dependencies.x]\r\nversion = "0.1.0"\r\n')
+    assert (tmp_path / 'src-tauri/Cargo.lock').read_text() == (
+        '[[package]]\nname = "neat-bluejay"\nversion = "1.7.0"\n\n[[package]]\nname = "x"\nversion = "0.1.0"\n')
+
+
+def test_sellar_version_ya_sellada(tmp_path):
+    """S-1452: Clear Parrot 1.4.0 estaba sellada a mano sin publicar; sellar no tocaba nada y el
+    commit vacío tiraba la app («no pude hacer el commit o el tag»). Sin nada nuevo vale tal cual;
+    con líneas nuevas en Unreleased o del vigía, para con el motivo."""
+    sellada = '# Changelog\n\n## [Unreleased]\n\n## [1.4.0] — 2026-11-22\n\n- Algo.\n'
+    escribir(tmp_path, 'CHANGELOG.md', sellada)
+    assert tanda.sellar_changelog(tmp_path, '1.4.0', '2026-12-02') is False
+    assert (tmp_path / 'CHANGELOG.md').read_text(encoding='utf-8') == sellada
+    with pytest.raises(tanda.Fallo, match='ya está sellada'):
+        tanda.sellar_changelog(tmp_path, '1.4.0', '2026-12-02', [{'seccion': 'Fixed', 'linea': '- x'}])
+    escribir(tmp_path, 'CHANGELOG.md', sellada.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Changed\n- Otra.\n'))
+    with pytest.raises(tanda.Fallo, match='ya está sellada'):
+        tanda.sellar_changelog(tmp_path, '1.4.0', '2026-12-02')
+
+
 EXTRA = [{'seccion': 'Fixed', 'linea': '- **Otra cosa** arreglada.'},
          {'seccion': 'Added', 'linea': '- **Nueva** función.'}]
 

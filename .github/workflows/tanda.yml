@@ -127,7 +127,11 @@ jobs:
                 fuera "no pude subir la versión o sellar el CHANGELOG (${tocados#::error::})"; continue   # S-1327: con el motivo
               fi
               read -ra files <<< "$tocados"
-              ( cd "$dir" && git add -- "${files[@]}" && git commit -q -m "release: v$ver (tanda $(jq -r .fecha "$plan"))" && git tag -a "$tag" -m "$tag" )                 || { fuera "no pude hacer el commit o el tag"; continue; }
+              # S-1452: versión ya sellada a mano y sin nada nuevo -> no hay commit que hacer, solo el tag
+              if [ ${#files[@]} -gt 0 ]; then
+                ( cd "$dir" && git add -- "${files[@]}" && git commit -q -m "release: v$ver (tanda $(jq -r .fecha "$plan"))" )                 || { fuera "no pude hacer el commit de la versión"; continue; }
+              fi
+              ( cd "$dir" && git tag -a "$tag" -m "$tag" )                 || { fuera "no pude crear el tag $tag"; continue; }
               ( cd "$dir" && git --no-pager show --stat --format='%s' HEAD )
               if [ "$DRY_RUN" = true ]; then
                 if ( cd "$dir" && git push --dry-run -q origin HEAD "$tag" ); then
