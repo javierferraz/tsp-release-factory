@@ -212,6 +212,27 @@ def anotar_unreleased(texto, extra, nl):
     return texto
 
 
+def quitar_ya_selladas(texto, nl):
+    """S-1452: una rama de antes de un resellado (Clear Parrot settings-aire, con la 1.4.0 resellada
+    el 22-11) aún lleva en Unreleased líneas que ya están en una versión sellada, y la unión de notas
+    de `integrar` las repite. Se quitan de Unreleased, y con ellas los «### Sección» que quedan vacíos."""
+    m = re.search(r'^## \[Unreleased\][^\r\n]*', texto, re.M)
+    sig = m and re.compile(r'^## ', re.M).search(texto, m.end())
+    if not sig:
+        return texto
+    selladas = {l.strip() for l in texto[sig.start():].splitlines() if l.strip().startswith('- ')}
+    lineas = [l for l in texto[m.end():sig.start()].split(nl) if l.strip() not in selladas]
+    out = []
+    for i, l in enumerate(lineas):
+        if l.startswith('### '):
+            resto = next((x for x in lineas[i + 1:] if x.strip()), '')
+            if not resto or resto.startswith('### '):
+                continue
+        out.append(l)
+    cuerpo = re.sub(f'(?:{re.escape(nl)}){{3,}}', nl * 2, nl.join(out))
+    return texto[:m.end()] + cuerpo + texto[sig.start():]
+
+
 def sellar_changelog(d, version, fecha, extra=()):
     """«## [Unreleased]» → «## [Unreleased]» vacío + «## [X.Y.Z] — fecha». False si ya estaba.
     Con `extra` (S-1307), antes de sellar añade a Unreleased las líneas que faltaban."""
@@ -232,7 +253,8 @@ def sellar_changelog(d, version, fecha, extra=()):
         raise Fallo('CHANGELOG.md no tiene sección «## [Unreleased]»')
     if extra:
         texto = anotar_unreleased(texto, extra, nl)
-        m = re.search(r'^## \[Unreleased\][^\r\n]*', texto, re.M)
+    texto = quitar_ya_selladas(texto, nl)
+    m = re.search(r'^## \[Unreleased\][^\r\n]*', texto, re.M)
     nuevo = texto[:m.end()] + f'{nl}{nl}## [{version}] — {fecha}' + texto[m.end():]
     cl.write_bytes(nuevo.encode('utf-8'))
     return True

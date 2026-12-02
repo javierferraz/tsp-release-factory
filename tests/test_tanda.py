@@ -156,6 +156,20 @@ def test_sellar_version_ya_sellada(tmp_path):
         tanda.sellar_changelog(tmp_path, '1.4.0', '2026-12-02')
 
 
+def test_sellar_quita_de_unreleased_lo_ya_sellado(tmp_path):
+    """S-1452: en el ensayo de Clear Parrot, la unión de notas de settings-aire (rama de antes del
+    resellado de la 1.4.0) repetía «Report a problem» en la 1.4.1."""
+    escribir(tmp_path, 'CHANGELOG.md',
+             '# Changelog\r\n\r\n## [Unreleased]\r\n\r\n### Changed\r\n- **Dos columnas** (S-1214).\r\n\r\n'
+             '### Added\r\n- **Report a problem** (S-1184).\r\n\r\n### Changed\r\n- **IA sin clave** (S-1416).\r\n\r\n'
+             '## [1.4.0] — 2026-11-22\r\n\r\n### Added\r\n- **Report a problem** (S-1184).\r\n')
+    assert tanda.sellar_changelog(tmp_path, '1.4.1', '2026-12-02', [{'seccion': 'Fixed', 'linea': '- **Report a problem** (S-1184).'}])
+    assert (tmp_path / 'CHANGELOG.md').read_bytes().decode() == (
+        '# Changelog\r\n\r\n## [Unreleased]\r\n\r\n## [1.4.1] — 2026-12-02\r\n\r\n### Changed\r\n- **Dos columnas** (S-1214).\r\n\r\n'
+        '### Changed\r\n- **IA sin clave** (S-1416).\r\n\r\n'
+        '## [1.4.0] — 2026-11-22\r\n\r\n### Added\r\n- **Report a problem** (S-1184).\r\n')
+
+
 EXTRA = [{'seccion': 'Fixed', 'linea': '- **Otra cosa** arreglada.'},
          {'seccion': 'Added', 'linea': '- **Nueva** función.'}]
 
