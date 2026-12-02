@@ -228,6 +228,7 @@ jobs:
           [ -f "$plan" ] || { echo "sin plan: no hay tanda que cerrar"; exit 0; }
           fecha=$(jq -r .fecha "$plan")
           res="$T/publish/resultado.json"
+          mkdir -p "$T/publish"   # no existe si ninguna app llegó a publish.yml (ensayo, o todas fuera)
           [ -f "$res" ] || echo '{"apps": []}' > "$res"
           w=$(awk '$1 == "windows" {s += $2} END {print s + 0}' "$T/minutos.txt")
           l=$(awk '$1 == "linux" {s += $2} END {print s + 0}' "$T/minutos.txt")
