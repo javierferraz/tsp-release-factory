@@ -16,6 +16,26 @@
 
 **¿Causa común de 2-4?** Tres causas técnicas distintas, pero **un mismo hueco**: el vigía (`scripts/tanda_releases.py` del central) da la tanda por buena comprobando cada condición por separado y sin ejecutar lo que la fábrica hará después (integrar todas las ramas juntas, subir la versión, commitear), y **no hubo ensayo** (`dry_run`) entre la generación de la tanda (05:08) y el run real (08:15). El ensayo ejecuta `integrar`, `sellar` y el commit + tag en local (`tanda.yml:121-130`, solo se salta el push y los builds), así que habría sacado los tres fallos antes de publicar. Detalle en la sección «Causa común».
 
+> **Actualización (S-1452, mismo día): arreglado.** Javier dio luz verde a los arreglos. Ensayo de
+> punta a punta en clones nuevos, con el vigía y la fábrica arreglados: **Cat 1.9.1** integra sus dos
+> ramas y pasan sus 38 tests; **Bluejay 1.7.0** sube Cargo de 0.1.0 a 1.7.0; **Parrot** sale como
+> **1.4.1** sin la línea repetida. Qué cambió:
+>
+> - **Fábrica** (`tanda.py`, `tanda.yml`): versión de Cargo por `[package]` sea cual sea la vieja;
+>   versión ya sellada sin nada nuevo → solo el tag, sin commit vacío (con algo nuevo, para con el
+>   motivo); al sellar se quitan de Unreleased las líneas ya selladas (las repetía la unión de notas
+>   de `settings-aire`, rama de antes del resellado de la 1.4.0; no hizo falta tocar la rama).
+> - **Vigía** (central): ramas probadas una tras otra con las anteriores dentro; con una versión
+>   sellada sin publicar y más cambios, propone la siguiente; el detector separa lo sellado sin
+>   publicar, que ya no cuenta como «sin anotar» (de ahí las diez líneas duplicadas de Parrot).
+> - **Clever Cat:** en `feat/tab-copy-path` y `s1416`, `npm test` corre `"scripts/*.test.mjs"`:
+>   la línea es la misma en las dos y ya no chocan. Sin fusión manual (el contrato Turbo no deja
+>   resolver conflictos de fusión).
+> - **Koala:** el aviso de cierre dice «no tiene versión Linux, por diseño» y que los minutos de
+>   Linux incluyen la orquestación.
+>
+> Lo que sigue abajo describe el estado **antes** de estos arreglos.
+
 **Importante:** el aviso dice «Las que quedaron fuera vuelven a salir en la próxima tanda». Vuelven a entrar, **pero fallarán igual**: las ramas y las principales siguen en los mismos commits que en el run (comprobado con `git ls-remote`), y el detector de ramas del vigía, ejecutado hoy sobre los clones, vuelve a dar por buenas las mismas ramas (ver «Estado y próxima tanda»).
 
 ---
