@@ -4,6 +4,7 @@
 # tanda», que abre esta página; «Run workflow» con «Ensayo» desmarcado publica. Así el «sí» pasa por
 # el login y el 2FA de GitHub y no hace falta ningún servidor escuchando el bot.
 # Sin «sí» en 24 h la tanda caduca: scripts/tanda.py plan la rechaza.
+# R12: sin «sí» ni veto, auto.yml la lanza sola a las 3 h del aviso (input `automatica`).
 #
 # Por cada app lista:
 #   1. Si falta el tag: integra las ramas «Rama: terminada» de la tanda (R11), sube la versión,
@@ -36,6 +37,11 @@ on:
         required: false
         type: boolean
         default: true
+      automatica:
+        description: 'La lanza auto.yml pasadas 3 h sin veto (R12); no lo marques a mano'
+        required: false
+        type: boolean
+        default: false
 
 # GITHUB_TOKEN solo lanza y sigue los workflows de esta fábrica; los repos de las apps y el central
 # van con APPS_TOKEN.
@@ -58,6 +64,7 @@ jobs:
     env:
       FECHA: ${{ inputs.fecha }}
       DRY_RUN: ${{ inputs.dry_run }}
+      AUTOMATICA: ${{ inputs.automatica }}
     steps:
       - name: Checkout de la fabrica
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,8 +203,12 @@ jobs:
           # El «sí» de Javier queda en la ficha de release (S-1275): quién lanzó esta tanda, cuándo y desde dónde.
           inicio=$(GH_TOKEN=$FACTORY_TOKEN gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
           modo=$([ "$DRY_RUN" = true ] && echo ensayo || echo real)
-          args+=(-f autorizacion="$(jq -nc --arg q "$GITHUB_ACTOR" --arg c "$inicio" \
-            --arg t "Run workflow de la tanda ${FECHA:-(la última)} ($modo), desde el aviso [RELEASES]" \
+          quien=$GITHUB_ACTOR; texto="Run workflow de la tanda ${FECHA:-(la última)} ($modo), desde el aviso [RELEASES]"
+          if [ "$AUTOMATICA" = true ]; then   # R12: sin veto en 3 h; el «sí» es no haber dicho «no»
+            quien="automático (sin veto)"; texto="Publicación automática de la tanda ${FECHA}: pasaron 3 h desde el aviso [RELEASES] sin veto"
+          fi
+          args+=(-f autorizacion="$(jq -nc --arg q "$quien" --arg c "$inicio" \
+            --arg t "$texto" \
             --arg e "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             '{quien: $q, cuando: $c, texto: $t, ejecucion: $e}')")
           if [ "$DRY_RUN" = true ]; then

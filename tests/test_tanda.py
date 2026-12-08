@@ -316,3 +316,60 @@ def test_integrar_conflicto_de_codigo_deja_fuera_sin_tocar(clon):
 def test_integrar_rechaza_entradas_malas(clon, rama, sha, texto):
     with pytest.raises(tanda.Fallo, match=texto):
         tanda.integrar(clon[0], [{'rama': rama, 'sha': sha}], 'tanda')
+
+
+# ----------------------------- R12: se publica sola a las 3 h salvo veto -----------------------------
+
+def _propuesta(**kw):
+    t = {'fecha': '2026-12-08', 'estado': 'propuesta', 'apps': [{'app': 'a'}], 'auto': True,
+         'generado': '2026-12-08T05:00:00+00:00', 'publica_a': '2026-12-08T08:00:00+00:00',
+         'caduca': '2026-12-09T05:00:00+00:00'}
+    t.update(kw)
+    return t
+
+
+def _hora(h, m=0, dia=8):
+    return datetime.datetime(2026, 12, dia, h, m, tzinfo=datetime.timezone.utc)
+
+
+def test_auto_lanza_pasadas_las_3_horas_sin_veto():
+    fecha, motivo = tanda.decidir_auto(_propuesta(), _hora(8, 30), [])
+    assert fecha == '2026-12-08' and '08:00' in motivo
+
+
+@pytest.mark.parametrize('cambio, ahora, texto', [
+    ({}, _hora(7, 59), 'aún no'),
+    ({'estado': 'vetada'}, _hora(9), 'vetada'),
+    ({'estado': 'publicada'}, _hora(9), 'publicada'),
+    ({'apps': []}, _hora(9), 'no tiene apps'),
+    ({'auto': False}, _hora(9), 'falta ensayo'),
+    ({'publica_a': None}, _hora(9), 'anterior a R12'),
+    ({}, _hora(5, 1, dia=9), 'caducó'),
+])
+def test_auto_no_lanza(cambio, ahora, texto):
+    fecha, motivo = tanda.decidir_auto(_propuesta(**cambio), ahora, [])
+    assert fecha is None and texto in motivo
+
+
+@pytest.mark.parametrize('ejecuciones, texto', [
+    ([{'name': 'Tanda (la última) (REAL)', 'status': 'in_progress'}], 'en marcha'),
+    ([{'name': 'Tanda 2026-12-08 (ensayo)', 'status': 'queued'}], 'en marcha'),
+    ([{'name': 'Tanda 2026-12-08 (REAL)', 'status': 'completed'}], 'ya se lanzó'),
+])
+def test_auto_no_repite_ni_pisa_otra_tanda(ejecuciones, texto):
+    fecha, motivo = tanda.decidir_auto(_propuesta(), _hora(9), ejecuciones)
+    assert fecha is None and texto in motivo
+
+
+def test_auto_ignora_tandas_de_otros_dias_ya_terminadas():
+    fecha, _ = tanda.decidir_auto(_propuesta(), _hora(9), [{'name': 'Tanda 2026-12-07 (REAL)', 'status': 'completed'}])
+    assert fecha == '2026-12-08'
+
+
+def test_vetar_solo_una_propuesta():
+    v = tanda.vetada(_propuesta(), _hora(6))
+    assert v['estado'] == 'vetada' and v['vetada'] == '2026-12-08T06:00:00+00:00' and v['apps'] == [{'app': 'a'}]
+    with pytest.raises(tanda.Fallo):
+        tanda.vetada(_propuesta(estado='publicada'), _hora(6))
+    with pytest.raises(tanda.Fallo):                       # una vetada ya no se publica a mano tampoco
+        tanda.validar(v, _hora(9))

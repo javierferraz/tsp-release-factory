@@ -18,6 +18,10 @@ clic es el «sí». Este script:
            después del push si nadie las movió).
   notas    escribe el release-notes.json de una app (lo que publish.py lee de la Release).
   notas-seco  las notas de todas las apps del plan en un JSON {slug: {...}} para publish.yml en seco.
+  auto     (R12) decide si toca publicar sola la última tanda: pasadas las horas de espera
+           (`publica_a`, 3 h tras el aviso), sin veto, sin otra tanda en marcha y con ensayo completo.
+           Imprime «LANZAR AAAA-MM-DD» o «NO <motivo>»; lo lanza auto.yml cada 30 minutos.
+  vetar    (R12) pone la tanda en «vetada» en el central: ya no se publica ni sola ni a mano.
 
 Uso:
   python scripts/tanda.py plan [--fecha AAAA-MM-DD] --out DIR
@@ -25,8 +29,11 @@ Uso:
   python scripts/tanda.py sellar --dir DIR --version X.Y.Z --stack tauri|pyside [--fecha AAAA-MM-DD]
   python scripts/tanda.py notas --plan FICHERO --app SLUG --out FICHERO
   python scripts/tanda.py notas-seco --plan FICHERO
+  python scripts/tanda.py auto [--fecha AAAA-MM-DD]
+  python scripts/tanda.py vetar [--fecha AAAA-MM-DD]
 """
 import argparse
+import base64
 import datetime
 import json
 import re
@@ -36,6 +43,7 @@ from pathlib import Path
 
 CENTRAL = 'javierferraz/2606-thestromboliproject'
 TANDAS = 'docs/distribucion/tandas'
+FABRICA = 'javierferraz/tsp-release-factory'
 
 
 class Fallo(Exception):
@@ -81,6 +89,52 @@ def validar(tanda, ahora):
     if ahora > caduca:
         raise Fallo(f'la tanda del {tanda["fecha"]} caducó el {caduca:%Y-%m-%d %H:%M} UTC: '
                     'sin «sí» en 24 h no sale; espera a la siguiente')
+
+
+def decidir_auto(tanda, ahora, ejecuciones):
+    """R12: (fecha a lanzar | None, motivo). `ejecuciones` = [{name, status}] de las últimas de tanda.yml.
+
+    Se publica sola cuando pasó `publica_a` (la hora del aviso + 3 h) y nadie la vetó. No se fía de
+    sí misma sin ensayo completo (`auto` falso) ni si ya hay una tanda en marcha o ya se lanzó esta.
+    """
+    fecha = tanda.get('fecha')
+    if tanda.get('estado') != 'propuesta':
+        return None, f'la tanda del {fecha} está en «{tanda.get("estado")}», no en «propuesta»'
+    if not tanda.get('apps'):
+        return None, f'la tanda del {fecha} no tiene apps listas'
+    if not tanda.get('publica_a'):
+        return None, f'la tanda del {fecha} es anterior a R12 (sin hora de publicación): solo con el «sí»'
+    if not tanda.get('auto'):
+        return None, f'la tanda del {fecha} no se publica sola (falta ensayo): solo con el «sí»'
+    publica = datetime.datetime.fromisoformat(tanda['publica_a'])
+    if ahora < publica:
+        return None, f'aún no: la tanda del {fecha} sale a las {publica:%H:%M} UTC'
+    if ahora > datetime.datetime.fromisoformat(tanda['caduca']):
+        return None, f'la tanda del {fecha} caducó sin publicarse'
+    for e in ejecuciones:
+        if e.get('status') in ('queued', 'in_progress', 'waiting', 'pending', 'requested'):
+            return None, f'ya hay una tanda en marcha ({e.get("name")})'
+        if str(e.get('name', '')).startswith(f'Tanda {fecha} (REAL)'):
+            return None, f'la tanda del {fecha} ya se lanzó una vez; si falló, se relanza a mano'
+    return fecha, f'pasaron las {publica:%H:%M} UTC sin veto'
+
+
+def vetada(tanda, ahora):
+    """R12: la misma tanda con estado «vetada». Solo se veta una propuesta."""
+    if tanda.get('estado') != 'propuesta':
+        raise Fallo(f'la tanda del {tanda.get("fecha")} está en «{tanda.get("estado")}»: ya no se puede vetar')
+    return {**tanda, 'estado': 'vetada', 'vetada': ahora.isoformat(timespec='seconds')}
+
+
+def escribir_central(path, texto, mensaje, intentos=3):
+    """Sube un fichero del central por la API de contenidos (con su sha; reintenta si alguien se adelanta)."""
+    for i in range(intentos):
+        sha = gh('api', f'repos/{CENTRAL}/contents/{path}', '--jq', '.sha').stdout.strip()
+        r = gh('api', '-X', 'PUT', f'repos/{CENTRAL}/contents/{path}', '-f', f'message={mensaje}',
+               '-f', f'sha={sha}', '-f', 'content=' + base64.b64encode(texto.encode('utf-8')).decode(),
+               check=i == intentos - 1)
+        if r.returncode == 0:
+            return
 
 
 def publicada(manifest, slug, plataforma='windows-x64'):
@@ -347,6 +401,8 @@ def main(argv=None):
     ig.add_argument('--dir', type=Path, required=True)
     ig.add_argument('--plan', type=Path, required=True)
     ig.add_argument('--app', required=True)
+    for nombre in ('auto', 'vetar'):
+        sub.add_parser(nombre).add_argument('--fecha', default='')
     args = ap.parse_args(argv)
     try:
         if args.orden == 'plan':
@@ -372,6 +428,21 @@ def main(argv=None):
             if sellar_changelog(args.dir, args.version, args.fecha, extra):
                 tocados.append('CHANGELOG.md')
             print(' '.join(tocados))
+        elif args.orden == 'auto':
+            fecha = args.fecha or ultima_tanda()
+            tanda = json.loads(leer_central(f'{TANDAS}/{fecha}.json'))
+            r = gh('run', 'list', '-w', 'tanda.yml', '-R', FABRICA, '--limit', '30', '--json', 'name,status')
+            lanzar, motivo = decidir_auto(tanda, datetime.datetime.now(datetime.timezone.utc), json.loads(r.stdout or '[]'))
+            print(f'LANZAR {lanzar}' if lanzar else f'NO {motivo}')
+            if lanzar:
+                print(motivo, file=sys.stderr)
+        elif args.orden == 'vetar':
+            fecha = args.fecha or ultima_tanda()
+            ruta = f'{TANDAS}/{fecha}.json'
+            nueva = vetada(json.loads(leer_central(ruta)), datetime.datetime.now(datetime.timezone.utc))
+            escribir_central(ruta, json.dumps(nueva, ensure_ascii=False, indent=2) + '\n',
+                             f'releases: tanda {fecha} vetada [sin tarjeta]')
+            print(f'tanda {fecha} vetada: no se publica')
         elif args.orden == 'integrar':
             pl = json.loads(args.plan.read_text(encoding='utf-8'))
             p = next(x for x in pl['apps'] if x['app'] == args.app)

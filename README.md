@@ -221,6 +221,21 @@ En ensayo no hay push (solo `git push --dry-run`), ni tags, ni builds, y `publis
 con las notas de la tanda (`notas_seco`). Ensayos verdes: run 43125982189 (R8) y 43211697628 (R9),
 los dos con Bright Cardinal 1.0.0.
 
+## `auto.yml` y `veto.yml` — se publica sola salvo veto (R12)
+
+Javier, 2026-12-08: la tanda se publica sola **3 horas después del aviso** salvo que la vete.
+
+- El aviso [RELEASES] trae dos botones: «Publica ya» (abre `tanda.yml`, como el «sí» de R8) y
+  «No publiques» (abre `veto.yml`; «Run workflow» pone la tanda en `vetada` en el central).
+- `auto.yml` corre cada 30 minutos (también se puede lanzar a mano: por defecto solo dice qué haría).
+  `tanda.py auto` lanza `tanda.yml` en real con `automatica=true` solo si la última tanda del central
+  está en `propuesta`, trae `auto` (hay apps y el ensayo fue completo), pasó su `publica_a`, no caducó
+  y no hay otra tanda en marcha ni ya lanzada con esa fecha.
+- Una tanda vetada, caducada o ya cerrada no se publica, ni sola ni a mano (`validar` exige `propuesta`).
+- Una automática que falla no se reintenta sola: se relanza a mano con «Publica ya».
+- En la ficha de release, el «sí» queda como «Publicación automática de la tanda … sin veto».
+- El informe del resultado (R9, `tsp-cierre-tanda.yml` del central, por Telegram) es el mismo.
+
 ## Ficha de release y circuito de instalar, actualizar y desinstalar (S-1275, PAA2 P6-1)
 
 Desde la fábrica no se publica sin ficha: `ftp_release.py --fabrica` del central exige `--ficha`

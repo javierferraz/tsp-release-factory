@@ -1,0 +1,39 @@
+# S-1069 R12: el «no» de Javier. El botón «No publiques» del aviso [RELEASES] abre esta página;
+# «Run workflow» pone la tanda en «vetada» en el central: ni auto.yml ni tanda.yml la publican ya.
+# Vale mientras la tanda siga en «propuesta»; si ya se está publicando, no hay marcha atrás desde aquí.
+# Vacío = la última tanda. El login y el 2FA de GitHub son la puerta.
+
+name: Veto
+run-name: Veto ${{ inputs.fecha || '(la última tanda)' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      fecha:
+        description: 'Fecha de la tanda (AAAA-MM-DD); vacío = la última'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  veto:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      FECHA: ${{ inputs.fecha }}
+    steps:
+      - name: Checkout de la fabrica
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Vetar la tanda
+        env:
+          GH_TOKEN: ${{ secrets.APPS_TOKEN }}
+        run: |
+          [ -z "$FECHA" ] || [[ "$FECHA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::fecha no valida: '$FECHA'"; exit 1; }
+          python3 scripts/tanda.py vetar --fecha "$FECHA" | tee -a "$GITHUB_STEP_SUMMARY"
