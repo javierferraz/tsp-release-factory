@@ -130,7 +130,7 @@ def test_apply_plan_app_nueva():
     manifest = {'version': 1, 'tools': []}
     setup = {'name': 'c-v1.0.0-windows-x64-setup.exe', 'size': 10, 'sha256': SHA_A}
     plan = {'app': 'c', 'version': '1.0.0', 'display_name': 'C App', 'windows_format': 'nsis',
-            'notes_url': 'https://github.com/javierferraz/c/blob/main/CHANGELOG.md',
+            'notes_url': 'https://thestromboliproject.com/guides/c/',
             'windows_block': publish.windows_block(None, 'c', '1.0.0', setup, None, 'nsis', 'First.')}
     entry = publish.apply_plan(manifest, plan, '2026-11-10')
     assert manifest['tools'] == [entry]
@@ -147,11 +147,11 @@ def test_apply_plan_entrada_de_reserva_pasa_a_stable_con_su_nombre():
     manifest = {'tools': [entry]}
     setup = {'name': 'c-v1.0.0-windows-x64-setup.exe', 'size': 10, 'sha256': SHA_A}
     plan = {'app': 'c', 'version': '1.0.0', 'display_name': 'C App',
-            'notes_url': 'https://github.com/javierferraz/c/blob/main/CHANGELOG.md',
+            'notes_url': 'https://thestromboliproject.com/guides/c/',
             'windows_block': publish.windows_block(None, 'c', '1.0.0', setup, None, 'nsis', 'First.')}
     publish.apply_plan(manifest, plan, '2026-11-27')
     assert (entry['channel'], entry['display_name'], entry['version']) == ('stable', 'C App', '1.0.0')
-    assert entry['notes_url'].endswith('/CHANGELOG.md')
+    assert entry['notes_url'] == 'https://thestromboliproject.com/guides/c/'
 
 
 def test_apply_plan_sin_cambios_no_toca_la_fecha():

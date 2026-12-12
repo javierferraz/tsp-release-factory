@@ -699,7 +699,7 @@ def ficha_datos(slug, repo, ver, tag, commit, plats, pruebas_win, visual, firma,
     }
 
 
-def prepare(spec, manifest, central, work, rep, notes_override, notes_url_branch=None, autorizacion=None):
+def prepare(spec, manifest, central, work, rep, notes_override, autorizacion=None):
     slug, repo, ver, plats = spec['app'], spec['repo'], spec['version'], spec['platforms']
     tag = spec.get('tag') or f'v{ver}'
     rel = release_info(repo, tag)
@@ -899,8 +899,8 @@ def prepare(spec, manifest, central, work, rep, notes_override, notes_url_branch
         if 'windows_block' not in plan:
             raise Fallo('app nueva en el manifest sin Windows en la tanda')
         plan['display_name'] = display_name(central, slug)
-        branch = notes_url_branch or json.loads(gh('api', f'repos/{repo}').stdout).get('default_branch', 'main')
-        plan['notes_url'] = f'https://github.com/{repo}/blob/{branch}/CHANGELOG.md'
+        # «What's new» lleva a la guía de la web: los repos de las apps son privados (S-216)
+        plan['notes_url'] = f'{SITE}/guides/{slug}/'
         rep.check(slug, f"app nueva en el manifest: \"{plan['display_name']}\"")
     else:
         plan['display_name'] = entry.get('display_name')
