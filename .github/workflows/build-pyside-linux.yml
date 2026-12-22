@@ -189,6 +189,9 @@ jobs:
           # shellcheck disable=SC2086  # PYI son uno o dos requisitos "nombre==version"
           pip install --disable-pip-version-check -q -r requirements.txt $PYI
           bash packaging/linux/build-appimage.sh
+          # S-1561: .deb con xz (-28 % medido en crafty-fox). fpm lee ~/.fpm en cada ejecucion,
+          # asi no hay que tocar el build-packages.sh de cada app.
+          echo "--deb-compression xz" > "$HOME/.fpm"
           PATH="$(ruby -e 'puts Gem.bindir'):$PATH" bash packaging/linux/build-packages.sh
           echo "| Build | $(python -c 'import platform; print("CPython", platform.python_version())'), PyInstaller $(pyinstaller --version), PySide6 $(python -c 'import PySide6; print(PySide6.__version__)') |" >> "$GITHUB_STEP_SUMMARY"
 
@@ -201,6 +204,7 @@ jobs:
         run: |
           [ -f "$APPIMAGE" ] || { echo "::error::build-appimage.sh no dejo $APPIMAGE en la raiz"; exit 1; }
           [ -f "$DEB" ] || { echo "::error::build-packages.sh no dejo $DEB en la raiz"; exit 1; }
+          ar t "$DEB" | grep -q '^data\.tar\.xz$' || { echo "::error::el .deb no va comprimido con xz (S-1561)"; exit 1; }
           cp "$APPIMAGE" "$DEB" "$OUT/"
           chmod +x "$OUT/$APPIMAGE"
 
