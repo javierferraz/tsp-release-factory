@@ -200,10 +200,59 @@ def test_sellar_con_plan_por_la_cli(tmp_path):
                   '### Fixed\n- **Otra cosa** arreglada.\n\n## [1.6.2] — 2026-10-15\n')
 
 
+PY_DESPEDIDA = (
+    'SELF_FILE = "snappy-wasp"\r\n'
+    'REAL_TOOLS = [\r\n'
+    '    {"file": "clever-cat", "name": "Clever Cat", "fn": "Notepad", "free": True, "emoji": "\U0001f431"},\r\n'
+    '    {"file": "tiny-chicken", "name": "Tiny Chicken", "fn": "HTML Viewer", "free": True, "emoji": "\U0001f414"},\r\n'
+    '    {"file": "steady-turtle", "name": "Steady Turtle", "fn": "Backup", "free": True, "emoji": "\U0001f422"},\r\n'
+    ']\r\n')
+TS_DESPEDIDA = ('const REAL_TOOLS: Tool[] = [\n'
+                '  { file: "clever-cat",   name: "Clever Cat",   fn: "Notepad",     free: true,  emoji: "x" },\n'
+                '  { file: "tiny-chicken", name: "Tiny Chicken", fn: "HTML Viewer", free: true,  emoji: "y" },\n'
+                '];\n')
+DESPEDIDA = [{'fichero': 'ui/farewell_card.py', 'app': 'steady-turtle', 'accion': 'quitar', 'motivo': 'no existe'},
+             {'fichero': 'ui/farewell_card.py', 'app': 'tiny-chicken', 'accion': 'free', 'free': False, 'motivo': 'de pago'},
+             {'fichero': 'src/app/farewell.ts', 'app': 'tiny-chicken', 'accion': 'free', 'free': False, 'motivo': 'de pago'},
+             {'fichero': 'src/app/farewell.ts', 'app': 'clever-cat', 'accion': 'quitar', 'motivo': 'le falta el logo'}]
+
+
+def test_sellar_arregla_la_despedida(tmp_path):
+    """S-1592: en vez de dejar la app fuera, se quitan las entradas que rompen la despedida y el
+    «free» se pone como en el catálogo; el resto del fichero (y sus finales de línea) no cambia."""
+    escribir(tmp_path, 'utils/version.py', '__version__ = "1.6.2"\n')
+    escribir(tmp_path, 'packaging/SnappyWasp.iss', '#define AppVersion "1.6.2"\n')
+    escribir(tmp_path, 'CHANGELOG.md', CHANGELOG)
+    escribir(tmp_path, 'ui/farewell_card.py', PY_DESPEDIDA)
+    escribir(tmp_path, 'src/app/farewell.ts', TS_DESPEDIDA)
+    p = tanda.plan(tanda_de(apps=[{**tanda_de()['apps'][0], 'despedida_arreglos': DESPEDIDA}]),
+                   MANIFEST, lambda r, t: (False, set()), LUNES)
+    assert p['apps'][0]['despedida_arreglos'] == DESPEDIDA
+    f = tmp_path / 'plan.json'
+    f.write_text(json.dumps(p), encoding='utf-8')
+    assert tanda.main(['sellar', '--dir', str(tmp_path), '--version', '1.6.3', '--stack', 'pyside',
+                       '--fecha', '2026-11-16', '--plan', str(f), '--app', 'snappy-wasp']) == 0
+    py = (tmp_path / 'ui/farewell_card.py').read_bytes().decode('utf-8')
+    assert py == PY_DESPEDIDA.replace(PY_DESPEDIDA.splitlines(keepends=True)[4], '').replace(
+        '"Tiny Chicken", "fn": "HTML Viewer", "free": True', '"Tiny Chicken", "fn": "HTML Viewer", "free": False')
+    ts = (tmp_path / 'src/app/farewell.ts').read_text(encoding='utf-8')
+    assert 'clever-cat' not in ts and 'free: false,  emoji: "y"' in ts and ts.endswith('];\n')
+    assert tanda.arreglar_despedida(tmp_path, DESPEDIDA) == []          # otra vez: nada que tocar
+
+
+def test_arreglo_de_despedida_fuera_de_su_fichero_falla(tmp_path):
+    escribir(tmp_path, 'CHANGELOG.md', CHANGELOG)
+    with pytest.raises(tanda.Fallo):
+        tanda.arreglar_despedida(tmp_path, [{'fichero': 'CHANGELOG.md', 'app': 'x', 'accion': 'quitar'}])
+    escribir(tmp_path, 'ui/farewell_card.py', PY_DESPEDIDA)
+    with pytest.raises(tanda.Fallo):
+        tanda.arreglar_despedida(tmp_path, [{'fichero': 'ui/farewell_card.py', 'app': '.*', 'accion': 'quitar'}])
+
+
 def test_plan_sin_crear_tag_no_lleva_lineas():
-    app = {**tanda_de()['apps'][0], 'changelog_extra': EXTRA}
+    app = {**tanda_de()['apps'][0], 'changelog_extra': EXTRA, 'despedida_arreglos': DESPEDIDA}
     x = tanda.plan(tanda_de(apps=[app]), MANIFEST, lambda r, t: (True, set()), LUNES)['apps'][0]
-    assert 'changelog_extra' not in x
+    assert 'changelog_extra' not in x and 'despedida_arreglos' not in x
 
 
 def test_sellar_no_duplica_ni_acepta_secciones_raras(tmp_path):

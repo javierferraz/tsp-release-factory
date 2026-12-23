@@ -157,6 +157,8 @@ def plan_app(app, manifest, tag_existe, assets):
         p['ramas'] = [{'rama': r['rama'], 'sha': r['sha']} for r in app['ramas']]
     if app.get('changelog_extra') and p['crear_tag']:  # S-1307: lo que el vigía redactó para el CHANGELOG
         p['changelog_extra'] = app['changelog_extra']
+    if app.get('despedida_arreglos') and p['crear_tag']:   # S-1592: entradas que rompen la despedida
+        p['despedida_arreglos'] = app['despedida_arreglos']
     p['build_windows'] = 'windows' in app['platforms'] and f'{slug}-v{ver}-windows-x64-setup.exe' not in assets
     p['build_linux'] = 'linux' in app['platforms'] and f'{slug}-v{ver}-linux-x64.AppImage' not in assets
     p['accion'] = 'publicar'
@@ -285,6 +287,37 @@ def quitar_ya_selladas(texto, nl):
         out.append(l)
     cuerpo = re.sub(f'(?:{re.escape(nl)}){{3,}}', nl * 2, nl.join(out))
     return texto[:m.end()] + cuerpo + texto[sig.start():]
+
+
+def arreglar_despedida(d, arreglos):
+    """S-1592: quita de la despedida las entradas que la rompen (app que no existe, sin logo o sin
+    emoji) y pone el «free» del catálogo. Cada app hermana es una línea con su «file». Devuelve
+    los ficheros tocados; si una entrada ya no está, no hace nada con ella."""
+    tocados = []
+    for rel in sorted({a['fichero'] for a in arreglos}):
+        f = (d / rel).resolve()
+        if not f.is_relative_to(d.resolve()) or f.name not in ('farewell.ts', 'farewell_card.py') or not f.is_file():
+            raise Fallo(f'fichero de despedida no válido: {rel!r}')
+        texto = f.read_bytes().decode('utf-8')
+        lineas = texto.splitlines(keepends=True)
+        for a in (x for x in arreglos if x['fichero'] == rel):
+            if not re.fullmatch(r'[a-z0-9-]+', str(a.get('app', ''))):
+                raise Fallo(f'app no válida en la despedida: {a!r}')
+            es = re.compile(r'["\']?file["\']?\s*:\s*["\']' + re.escape(a['app']) + r'["\'].*["\']?name["\']?\s*:')
+            if a['accion'] == 'quitar':
+                lineas = [l for l in lineas if not es.search(l)]
+            elif a['accion'] == 'free':
+                valor = bool(a['free'])
+                lineas = [re.sub(r'(["\']?free["\']?\s*:\s*)(true|false|True|False)',
+                                 lambda m: m.group(1) + (str(valor) if m.group(2)[0].isupper() else str(valor).lower()), l)
+                          if es.search(l) else l for l in lineas]
+            else:
+                raise Fallo(f'arreglo de despedida desconocido: {a!r}')
+        nuevo = ''.join(lineas)
+        if nuevo != texto:
+            f.write_bytes(nuevo.encode('utf-8'))
+            tocados.append(rel)
+    return tocados
 
 
 def sellar_changelog(d, version, fecha, extra=()):
@@ -418,13 +451,17 @@ def main(argv=None):
                     que += ', integra ' + ' '.join(r['rama'] for r in x['ramas'])
                 if x.get('changelog_extra'):
                     que += f', añade {len(x["changelog_extra"])} línea(s) al CHANGELOG'
+                if x.get('despedida_arreglos'):
+                    que += ', arregla la despedida: ' + ' '.join(a['app'] for a in x['despedida_arreglos'])
                 print(f'{x["app"]} {x["version"]}: {que}')
         elif args.orden == 'sellar':
-            extra = []
+            extra, despedida = [], []
             if args.plan:
                 pl = json.loads(args.plan.read_text(encoding='utf-8'))
-                extra = next((x for x in pl['apps'] if x['app'] == args.app), {}).get('changelog_extra') or []
+                ap_ = next((x for x in pl['apps'] if x['app'] == args.app), {})
+                extra, despedida = ap_.get('changelog_extra') or [], ap_.get('despedida_arreglos') or []
             tocados = subir_version(args.dir, args.stack, args.version)
+            tocados += arreglar_despedida(args.dir, despedida)
             if sellar_changelog(args.dir, args.version, args.fecha, extra):
                 tocados.append('CHANGELOG.md')
             print(' '.join(tocados))
