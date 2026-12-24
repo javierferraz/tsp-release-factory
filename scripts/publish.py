@@ -253,6 +253,13 @@ def display_name(central, slug):
     return m.group(2)
 
 
+def notes_url(central, slug):
+    """«What's new»: la guía de la web; si la app aún no tiene guía, su ficha (S-216). Nunca GitHub:
+    los repos de las apps son privados."""
+    seccion = 'guides' if (central / 'site' / 'guides' / slug / 'index.html').is_file() else 'tools'
+    return f'{SITE}/{seccion}/{slug}/'
+
+
 def downloads_hidden(central, slug):
     text = (central / 'site' / 'assets' / 'catalog.js').read_text(encoding='utf-8')
     m = re.search(r'const\s+DOWNLOADS_HIDDEN\s*=\s*\[([^\]]*)\]', text)
@@ -899,8 +906,7 @@ def prepare(spec, manifest, central, work, rep, notes_override, autorizacion=Non
         if 'windows_block' not in plan:
             raise Fallo('app nueva en el manifest sin Windows en la tanda')
         plan['display_name'] = display_name(central, slug)
-        # «What's new» lleva a la guía de la web: los repos de las apps son privados (S-216)
-        plan['notes_url'] = f'{SITE}/guides/{slug}/'
+        plan['notes_url'] = notes_url(central, slug)
         rep.check(slug, f"app nueva en el manifest: \"{plan['display_name']}\"")
     else:
         plan['display_name'] = entry.get('display_name')

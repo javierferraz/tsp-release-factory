@@ -606,3 +606,12 @@ def test_push_choque_real_para_y_deja_el_clon_limpio(tmp_path):
     assert rep.main_sin_subir is True   # el cierre de la tanda lo convierte en aviso
     assert _g(fab, 'status', '--porcelain').strip() == ''
     assert _g(origin, 'log', '-1', '--format=%s', 'main').strip() == 'choque'
+
+
+def test_notes_url_guia_si_existe_y_ficha_si_no(tmp_path):
+    """S-216: «What's new» nunca a GitHub (repos privados); si la app nueva aún no tiene guía, a su ficha."""
+    guia = tmp_path / 'site' / 'guides' / 'con-guia' / 'index.html'
+    guia.parent.mkdir(parents=True)
+    guia.write_text('<html></html>', encoding='utf-8')
+    assert publish.notes_url(tmp_path, 'con-guia') == 'https://thestromboliproject.com/guides/con-guia/'
+    assert publish.notes_url(tmp_path, 'sin-guia') == 'https://thestromboliproject.com/tools/sin-guia/'
