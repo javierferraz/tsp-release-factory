@@ -32,9 +32,11 @@ Qué hace, en `windows-latest`:
    inyectado con `--config`): Azure Trusted Signing con `signtool` del Windows SDK del runner y
    el cliente `Microsoft.Trusted.Signing.Client` 1.0.95 bajado de NuGet y comprobado por hash.
    El `signCommand` del repo de la app (rutas del portátil) se ignora; el repo no se toca.
-5. `signtool verify /pa` del instalador; `.sig` del actualizador con `tauri signer sign` y la
-   clave de la app (a un fichero temporal que se borra), verificado con la clave pública de
-   `tauri.conf.json` (`scripts/verify_minisign.py`); SHA256.
+5. `signtool verify /pa` del instalador; `.sig` del actualizador con `tauri signer sign
+   --app-version` (CLI de Tauri fijada en `signing/tauri-cli/`, la misma para todas: la de algunas
+   apps no tiene esa opción) y la clave de la app (a un fichero temporal que se borra), verificado con
+   la clave pública de `tauri.conf.json` y con la versión firmada (`scripts/verify_minisign.py`;
+   `publish.py` lo repite antes de publicar y para si la app exige versión y falta, S-1673); SHA256.
 6. Smoke en el runner (`scripts/smoke-nsis.ps1`): instalar con `/S`, registro HKCU y versión,
    `.exe` instalado y `uninstall.exe` firmados, acceso del menú Inicio apuntando al `.exe`,
    arranque (vivo 10 s con su WebView2: el runner no tiene a nadie mirando la pantalla) y

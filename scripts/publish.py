@@ -570,8 +570,10 @@ def verify_authenticode(path, root_pem, work, log=None):
         raise Fallo(f'Authenticode de {Path(path).name}: {e} (osslsigncode salio con {p.returncode})')
 
 
-def verify_minisign(path, sig, pubkey):
-    run([sys.executable, '-I', str(FACTORY / 'scripts' / 'verify_minisign.py'), str(path), str(sig), pubkey])
+def verify_minisign(path, sig, pubkey, version, exigir_version):
+    """exigir_version: la app tiene requireSignedVersion y rechazaria una firma sin version (S-1673)."""
+    run([sys.executable, '-I', str(FACTORY / 'scripts' / 'verify_minisign.py'), str(path), str(sig), pubkey,
+         '--version', version] + ([] if exigir_version else ['--opcional']))
 
 
 # ───────────────────────────── informe ─────────────────────────────
@@ -790,10 +792,12 @@ def prepare(spec, manifest, central, work, rep, notes_override, autorizacion=Non
                         f'{when:%Y-%m-%d %H:%M} UTC con openssl y firma a esa hora con osslsigncode, '
                         'las dos hasta la raiz de Microsoft)')
         if tauri:
-            pubkey = conf.get('plugins', {}).get('updater', {}).get('pubkey')
+            updater = conf.get('plugins', {}).get('updater', {})
+            pubkey = updater.get('pubkey')
             if not pubkey:
                 raise Fallo('tauri.conf.json sin plugins.updater.pubkey')
-            verify_minisign(dest / names['setup'], dest / (names['setup'] + '.sig'), pubkey)
+            verify_minisign(dest / names['setup'], dest / (names['setup'] + '.sig'), pubkey, ver,
+                            bool(updater.get('requireSignedVersion')))
             rep.check(slug, '.sig del actualizador verificado con la pubkey de tauri.conf.json')
 
     # Notas

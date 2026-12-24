@@ -23,9 +23,9 @@ Fábrica de builds y publicación de las apps de The Stromboli Project (TSP). Co
 |---|---|
 | `.github/workflows/` | `build-tauri-windows`, `build-tauri-linux`, `build-pyside-windows`, `build-pyside-linux` (construir), `publish` (publicar una tanda ya construida), `tanda` (el «sí» de la tanda), `auto` y `veto` (publicación automática salvo veto) |
 | `scripts/` | `tanda.py` (plan, integrar, sellar, notas, auto, vetar), `publish.py` (publicación completa, en seco por defecto), `mock_servers.py` (FTP y sign-manifest simulados), `web_json.py`, `anterior.py`, `informe_visual.py`, `pruebas_windows.py`, `verify_minisign.py`, `vigilar_run.sh`, smokes `smoke-nsis.ps1` / `smoke-inno.ps1` / `smoke-update.ps1` |
-| `tests/` | pytest de los scripts: `test_tanda`, `test_publish`, `test_web_json`, `test_informe_visual`, `test_pruebas`, `test_vigilar_run` |
+| `tests/` | pytest de los scripts: `test_tanda`, `test_publish`, `test_web_json`, `test_informe_visual`, `test_pruebas`, `test_vigilar_run`, `test_firma_tauri` |
 | `config/` | `linux-apt-extra.txt` (paquetes apt extra por app), `tests-en-windows.txt` (apps PySide6 cuyos tests no corren en Linux), `publish-requirements.txt` (versiones fijadas de `publish.yml`) |
-| `signing/` | `sign.cmd` y `metadata.json` (Azure Trusted Signing) |
+| `signing/` | `sign.cmd` y `metadata.json` (Azure Trusted Signing); `tauri-cli/` (CLI de Tauri fijada que firma el `.sig` de todas las apps con la versión dentro, S-1673) |
 | `vendor/` | `osslsigncode` 2.9 (`.deb`) para comprobar Authenticode en `publish.yml` |
 | `docs/` | Investigación de la tanda del 2026-12-02 (`investigacion-release-2026-12-02.md`) |
 

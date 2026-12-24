@@ -220,6 +220,16 @@ jobs:
           node node_modules/@tauri-apps/cli/tauri.js build --bundles nsis --config (Join-Path $env:RUNNER_TEMP 'factory.tauri.conf.json')
           if ($LASTEXITCODE -ne 0) { throw 'tauri build falla' }
 
+      # S-1673: el .sig lo firma siempre esta CLI de Tauri, no la de la app: --app-version (la version
+      # dentro de la firma) no existe en la 2.11.3 que aun llevan Clever Cat, Neat Bluejay y otras, y
+      # una app con requireSignedVersion rechaza una firma sin version. Va antes y en su propio paso
+      # para que npm no vea la clave.
+      - name: CLI de Tauri para firmar (version fijada)
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$env:GITHUB_WORKSPACE\factory\signing\tauri-cli"
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci de signing/tauri-cli falla' }
+          "SIGNER_CLI=$env:GITHUB_WORKSPACE\factory\signing\tauri-cli\node_modules\@tauri-apps\cli\tauri.js" >> $env:GITHUB_ENV
+
       - name: Instalador, firma Authenticode y firma del actualizador
         id: artifacts
         working-directory: app
@@ -246,18 +256,18 @@ jobs:
           $key = Join-Path $env:RUNNER_TEMP 'tauri-updater.key'
           [IO.File]::WriteAllText($key, $env:TAURI_KEY_CONTENT.Trim())
           $env:TAURI_KEY_CONTENT = $null
-          node node_modules/@tauri-apps/cli/tauri.js signer sign --private-key-path $key --password '' $setup
+          node $env:SIGNER_CLI signer sign --private-key-path $key --password '' --app-version $env:VERSION $setup
           $code = $LASTEXITCODE
           Remove-Item $key -Force
           if ($code -ne 0) { throw 'tauri signer sign falla' }
           if (-not (Test-Path "$setup.sig")) { throw 'No se genero el .sig' }
 
-          # El .sig verifica con la clave publica que la app lleva embebida
+          # El .sig verifica con la clave publica que la app lleva embebida y lleva la version
           python -m pip install --disable-pip-version-check --quiet cryptography==49.0.0
           $pubkey = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey
-          python "$env:GITHUB_WORKSPACE\factory\scripts\verify_minisign.py" $setup "$setup.sig" $pubkey
-          if ($LASTEXITCODE -ne 0) { throw 'El .sig no verifica con la pubkey de tauri.conf.json' }
-          '| .sig del actualizador | verificado con la pubkey de tauri.conf.json |' >> $env:REPORT
+          python "$env:GITHUB_WORKSPACE\factory\scripts\verify_minisign.py" $setup "$setup.sig" $pubkey --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'El .sig no verifica con la pubkey de tauri.conf.json o no lleva la version' }
+          "| .sig del actualizador | verificado con la pubkey de tauri.conf.json; version firmada $env:VERSION |" >> $env:REPORT
 
           $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText((Join-Path $env:OUT 'SHA256SUMS.txt'), "$sha *$($env:ASSET)`n")
