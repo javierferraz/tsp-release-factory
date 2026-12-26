@@ -26,6 +26,7 @@ param(
     [int] $AliveSeconds = 12
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'reabierta.ps1')
 if ($Kind -eq 'inno' -and (-not $AppId -or -not $ExeName)) { throw 'inno necesita -AppId y -ExeName' }
 if ($Kind -eq 'nsis' -and -not $ProductName) { throw 'nsis necesita -ProductName' }
 
@@ -53,7 +54,10 @@ function Install-Silent([string] $setup, [string] $label) {
     $args_ = if ($Kind -eq 'inno') {
         @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=`"$(Join-Path $env:RUNNER_TEMP "update-$label.log")`"")
     } else { @('/S') }
-    $p = Start-Process -FilePath $setup -ArgumentList $args_ -Wait -PassThru
+    # Sin -Wait: esperaria tambien a la app que el instalador Inno deja abierta (S-1711).
+    $p = Start-Process -FilePath $setup -ArgumentList $args_ -PassThru
+    $null = $p.Handle   # sin esto, ExitCode sale vacio al no usar -Wait
+    $p.WaitForExit()
     return $p.ExitCode
 }
 function Get-InstalledExe($entry) {
@@ -217,6 +221,7 @@ try {
     $old = Assert-Installed $PreviousVersion 'instalar la anterior'
     $script:installDir = $old.dir
     Add-Row "Instalar v$PreviousVersion" "codigo 0; registrada como $PreviousVersion"
+    if ($Kind -eq 'inno') { [void] (Close-Reopened $old.exe) }
     Open-AndClose $old.exe "v$PreviousVersion"
 
     # 2. Ajustes que ha guardado la anterior
@@ -232,9 +237,12 @@ try {
     $new = Assert-Installed $Version 'actualizar'
     $script:installDir = $new.dir
     Add-Row "Actualizar a v$Version" "codigo 0; una sola entrada, registrada como $Version"
-    $why = Compare-Settings $ajustes $true
+    # La app reabierta puede reescribir sus ajustes: entonces solo se mira que no falte ninguno.
+    $reabierta = $Kind -eq 'inno' -and (Close-Reopened $new.exe)
+    if ($Kind -eq 'inno') { Add-Row 'Reabrir la app tras instalar' $(if ($reabierta) { 'se abre sola' } else { 'no se abre (instalador anterior a S-1711)' }) }
+    $why = Compare-Settings $ajustes (-not $reabierta)
     if ($why) { Fail 'Ajustes tras actualizar' $why }
-    Add-Row 'Ajustes tras actualizar' $(if ($nf + $nr) { 'todos siguen ahi, sin cambios' } else { 'nada que comparar' })
+    Add-Row 'Ajustes tras actualizar' $(if ($nf + $nr) { if ($reabierta) { 'todos siguen ahi' } else { 'todos siguen ahi, sin cambios' } } else { 'nada que comparar' })
 
     # 4. Abrir y cerrar la nueva; los ajustes siguen (la app puede reescribirlos al migrar)
     Open-AndClose $new.exe "v$Version"

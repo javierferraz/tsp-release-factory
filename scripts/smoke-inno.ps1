@@ -15,6 +15,7 @@ param(
     [int] $AliveSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'reabierta.ps1')
 
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$($AppId)_is1"
 
@@ -46,7 +47,7 @@ function Get-RunEntries([string] $exePath) {
 
 if (Get-UninstallEntry) { Fail 'Maquina limpia' "ya habia una instalacion con AppId $AppId en el runner" }
 
-# 1. Instalar en silencio. [Run] postinstall lleva skipifsilent: no arranca la app.
+# 1. Instalar en silencio. Desde S-1711 el instalador deja la app abierta (se cierra en el paso 3).
 $log = Join-Path $env:RUNNER_TEMP 'inno-install.log'
 # Carpetas is-*.tmp de antes (la prueba de actualizacion deja ahi las copias temporales de los
 # desinstaladores, a medio borrar): no son el .tmp de este setup y leidas dan UnknownError (S-1308).
@@ -105,6 +106,7 @@ try {
     $exe = Join-Path $installDir $ExeName
     if (-not (Test-Path $exe)) { Fail '.exe instalado' "no existe $ExeName en la carpeta" }
     if (-not (Test-Signature $exe)) { Fail 'Firma del .exe instalado' "signtool verify /pa falla en $ExeName" }
+    if (Close-Reopened $exe) { Add-Row 'Reabrir la app tras instalar en silencio' 'se abre sola; cerrada para seguir' }
     Add-Row 'Firma del .exe instalado' "${ExeName}: signtool verify /pa OK"
     $uninstaller = ($entry.UninstallString -replace '"', '').Trim()
     if (-not (Test-Path $uninstaller)) { Fail 'Desinstalador' "no existe '$uninstaller'" }

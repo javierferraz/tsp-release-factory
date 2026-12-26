@@ -94,7 +94,9 @@ doble): si el primero falla, el de Windows ni arranca.
    Inicio `<Animal> - <Función>` apuntando al `.exe`, arranque (vivo 15 s), **instancia única**
    (un segundo arranque sale solo y el primero sigue vivo), `crash.log` vacío, y
    `unins000.exe /VERYSILENT` sin registro, `.exe` ni acceso. Si la app deja su autoarranque en
-   `HKCU\Run` tras desinstalar, sale como aviso (no falla).
+   `HKCU\Run` tras desinstalar, sale como aviso (no falla). Desde S-1711 el instalador reabre la
+   app tras una instalación silenciosa: `scripts/reabierta.ps1` la espera y la cierra para seguir, y
+   deja la fila «Reabrir la app tras instalar» (los instaladores anteriores no la llevan).
 9. Sube `<slug>-v<X.Y.Z>-windows-x64-setup.exe` y `SHA256SUMS.txt` a la Release `<tag>` (la crea
    como prerelease si no existe). No hay `.sig`: el actualizador de las apps PySide6 confía en
    el manifest firmado, que es R6.
